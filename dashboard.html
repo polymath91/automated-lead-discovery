@@ -1,0 +1,197 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lead Hunter Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-amber-400">Lead Hunter Dashboard</h1>
+        <p class="text-sm text-slate-400">Upload Google Sheets CSV → Verify Emails → Send Safe Plain-Text Pitches</p>
+      </div>
+      <div class="flex items-center gap-3 text-sm">
+        <span id="gmailBadge" class="px-3 py-1 rounded-full bg-slate-800 text-slate-300">Checking Gmail...</span>
+        <span id="quotaBadge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-semibold">Sent today: 0 / 15</span>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <h2 class="font-semibold text-lg">1. Upload Leads CSV</h2>
+        <input id="csvFile" type="file" accept=".csv" class="block w-full text-sm text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-amber-500 file:text-slate-950 file:font-semibold hover:file:bg-amber-400 cursor-pointer" />
+        <button id="uploadBtn" class="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400 disabled:opacity-50">Run Email Finder</button>
+        <p id="uploadStatus" class="text-xs text-slate-400"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <h2 class="font-semibold text-lg">2. Pitch Template</h2>
+        <input id="tplSubject" type="text" value="Quick redesign idea for {business_name}" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        <textarea id="tplBody" rows="6" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm font-mono">Hi {owner_name},
+
+I came across {business_name} and noticed {flaw}.
+
+I put together a quick 1-page redesign preview for you here (no strings attached):
+{demo_url}
+
+If you like the direction, I can build out the full live site + connect the quote form so new leads hit your inbox instantly — flat $350, delivered in 4 days.
+
+Worth a quick look, or should I delete the draft?
+
+Best,
+Nick</textarea>
+        <p class="text-xs text-slate-400">Placeholders: {owner_name}, {business_name}, {flaw}, {demo_url}</p>
+      </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-800/70 text-slate-300">
+          <tr>
+            <th class="p-3">Business</th>
+            <th class="p-3">Owner</th>
+            <th class="p-3">Verified Email</th>
+            <th class="p-3">MX</th>
+            <th class="p-3">Demo URL</th>
+            <th class="p-3">Action</th>
+          </tr>
+        </thead>
+        <tbody id="leadsTable" class="divide-y divide-slate-800"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="modal" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full p-6 space-y-4">
+      <h3 class="text-lg font-bold text-amber-400">Preview Before Sending</h3>
+      <div class="space-y-2 text-sm">
+        <div><span class="text-slate-400">To:</span> <input id="mTo" class="w-full mt-1 rounded bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+        <div><span class="text-slate-400">Subject:</span> <input id="mSub" class="w-full mt-1 rounded bg-slate-950 border border-slate-700 px-3 py-1.5" /></div>
+        <div><span class="text-slate-400">Body:</span> <textarea id="mBody" rows="9" class="w-full mt-1 rounded bg-slate-950 border border-slate-700 px-3 py-2 font-mono text-xs"></textarea></div>
+      </div>
+      <div class="flex justify-end gap-3">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">Cancel</button>
+        <button id="confirmSendBtn" onclick="sendNow()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400">Send via Gmail</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let leads = [];
+
+    async function loadLeads() {
+      const res = await fetch('/api/leads');
+      const data = await res.json();
+      leads = data.leads || [];
+      document.getElementById('quotaBadge').textContent = `Sent today: ${data.sent_today} / ${data.daily_limit}`;
+      const badge = document.getElementById('gmailBadge');
+      badge.textContent = data.gmail_configured ? 'Gmail Ready' : 'Set .env to enable Gmail';
+      badge.className = data.gmail_configured
+        ? 'px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300'
+        : 'px-3 py-1 rounded-full bg-rose-500/20 text-rose-300';
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('leadsTable');
+      if (!leads.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500">No leads yet. Upload your US Leads CSV above.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = leads.map((row, i) => {
+        const emails = row._emails || [];
+        const mx = (row['MX Valid'] || '').toLowerCase() === 'yes';
+        const emailCell = emails.length
+          ? `<select id="email-${i}" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs max-w-[220px]">${emails.map(e => `<option value="${e}">${e}</option>`).join('')}</select>`
+          : '<span class="text-slate-500 text-xs">No email</span>';
+        const mxBadge = mx
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs">yes</span>'
+          : '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">no</span>';
+        const btn = row._already_sent
+          ? '<span class="text-emerald-400 text-xs font-semibold">Sent</span>'
+          : `<button onclick="openPreview(${i})" ${(!emails.length || !mx) ? 'disabled' : ''} class="px-3 py-1 rounded bg-amber-500 text-slate-950 font-semibold text-xs hover:bg-amber-400 disabled:opacity-30">Preview & Send</button>`;
+        return `
+          <tr>
+            <td class="p-3 font-medium">${row['Business Name'] || ''}</td>
+            <td class="p-3 text-slate-300">${row['Owner Name'] || 'there'}</td>
+            <td class="p-3">${emailCell}</td>
+            <td class="p-3">${mxBadge}</td>
+            <td class="p-3"><input id="demo-${i}" type="text" placeholder="https://your-demo.pages.dev" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs w-48" /></td>
+            <td class="p-3">${btn}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('uploadBtn').onclick = async () => {
+      const file = document.getElementById('csvFile').files[0];
+      if (!file) return alert('Pick a CSV file first.');
+      const btn = document.getElementById('uploadBtn');
+      const status = document.getElementById('uploadStatus');
+      btn.disabled = true;
+      status.textContent = 'Running email_finder.py on your leads... (takes ~15-30 seconds)';
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      btn.disabled = false;
+      if (!res.ok) {
+        status.textContent = 'Error: ' + await res.text();
+        return;
+      }
+      status.textContent = 'Done! Enriched leads loaded below.';
+      await loadLeads();
+    };
+
+    function openPreview(i) {
+      const row = leads[i];
+      const email = document.getElementById(`email-${i}`).value;
+      const demo = document.getElementById(`demo-${i}`).value || '[PASTE LIVE DEMO URL]';
+      const owner = (row['Owner Name'] || '').trim().split(' ')[0] || 'there';
+      const biz = row['Business Name'] || 'your business';
+      const flaw = row['Real Flaw Spotted'] || 'your website could use a quick mobile refresh';
+
+      const fill = (s) => s
+        .replaceAll('{owner_name}', owner)
+        .replaceAll('{business_name}', biz)
+        .replaceAll('{flaw}', flaw)
+        .replaceAll('{demo_url}', demo);
+
+      document.getElementById('mTo').value = email;
+      document.getElementById('mSub').value = fill(document.getElementById('tplSubject').value);
+      document.getElementById('mBody').value = fill(document.getElementById('tplBody').value);
+      document.getElementById('modal').classList.remove('hidden');
+      document.getElementById('modal').classList.add('flex');
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.add('hidden');
+      document.getElementById('modal').classList.remove('flex');
+    }
+
+    async function sendNow() {
+      const btn = document.getElementById('confirmSendBtn');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      const res = await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to_email: document.getElementById('mTo').value,
+          subject: document.getElementById('mSub').value,
+          body: document.getElementById('mBody').value,
+        })
+      });
+      btn.disabled = false;
+      btn.textContent = 'Send via Gmail';
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || 'Failed to send');
+      closeModal();
+      await loadLeads();
+    }
+
+    loadLeads();
+  </script>
+</body>
+</html>
