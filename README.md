@@ -1,66 +1,56 @@
-<div align="center">
+![Lead Hunter project banner](assets/banner.svg)
 
 # Lead Hunter
 
-### Automated Business Research and Lead Discovery
+Business lists often contain inconsistent websites and incomplete contact fields. Lead Hunter augments structured records with public web findings and provides a dashboard for review.
 
-Python, Web Research, Business Automation
+## Implemented functionality
 
-**Independent Engineering Portfolio Project**
+- The enrichment script normalizes website inputs and fetches public pages with HTTPX.
+- HTML parsing extracts contact and social candidates. Domain MX checks help filter candidates.
+- The script writes enriched CSV. FastAPI serves the dashboard, handles uploads and exposes processed results.
+- The source includes a separate sending endpoint and status log. Provider execution was outside this verification.
 
-[Developer Portfolio](https://nihar-thatikonda.pages.dev)
+## Technology stack
 
-</div>
+Python, FastAPI, Pydantic, HTTPX, Beautiful Soup, dnspython and HTML.
 
----
+## Architecture
 
-## Overview
+```mermaid
+flowchart LR
+    I[Input CSV] --> N[Normalize sites] --> F[Fetch public pages]
+    F --> E[Extract candidates and check domains] --> C[Enriched CSV]
+    C --> A[FastAPI data endpoint] --> U[Research dashboard]
+```
 
-Automated Business Research and Lead Discovery.
+## Data and execution flow
 
-This repository contains a curated source snapshot
-prepared for technical portfolio review.
+The enrichment script processes website records and appends candidate evidence. FastAPI reads the processed rows for the dashboard, decoupling inspection from enrichment.
 
-## Engineering Areas
+## Engineering decisions
 
-- Business research workflows
-- Contact discovery components
-- Web dashboard
-- Python application backend
+The CSV boundary lets reviewers audit results independently of network requests. Normalization and DNS checks filter some invalid inputs while individual mailbox validity remains unknown.
 
-## Technology Stack
+## Repository structure
 
-Python, Web Research, Business Automation
+| Path | Responsibility |
+| --- | --- |
+| [`email_finder.py`](email_finder.py) | Web research and enrichment |
+| [`app.py`](app.py) | FastAPI, upload and optional outbound integration |
+| [`dashboard.html`](dashboard.html) | Dashboard |
+| [`requirements.txt`](requirements.txt) | Dependency manifest |
 
-## Source Structure
+## Setup and limitations
 
-The repository preserves selected application modules
-and available dependency manifests from the development
-workspace.
+Standalone setup and the provider workflow were unverified. Data quality and coverage depend on available public pages.
 
-## Security and Privacy
+## Security and privacy
 
-- Runtime credentials are not intentionally included.
-- Personal databases and browser sessions are excluded.
-- Original private Git history is not included.
-- Local configuration must be supplied by the operator.
-
-## Running the Application
-
-Inspect the dependency manifests and source entry points.
-
-This is a curated development snapshot. Full build and
-runtime compatibility have not yet been verified.
-
-## Project Status
-
-Independent development project.
-Implementation review and deployment documentation
-are in progress.
+Use fictional records in testing. Protect contact lists and keep outbound credentials outside Git. Review access controls before serving the upload and dashboard endpoints externally.
 
 ## Developer
 
-Nihar Thatikonda
+Nihar Thatikonda · Applied AI and Software Developer
 
-[GitHub](https://github.com/polymath91) |
-[Portfolio](https://nihar-thatikonda.pages.dev)
+[GitHub profile](https://github.com/polymath91) · [Developer portfolio](https://nihar-thatikonda.pages.dev)
